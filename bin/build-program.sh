@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+# Synopsis:
+# Build the program in a folder once, so bin/run-program.sh can run it any number of times.
+
+# Arguments:
+# $1: path to the folder that holds the program, with main.pas as its entry file
+
+# Output:
+# The compiler's messages on error output, and its exit code.
+# The built program is left in the folder as `program`.
+
+# Example:
+# ./bin/build-program.sh path/to/program/folder/
+
+if [ -z "$1" ]; then
+    echo "usage: ./bin/build-program.sh path/to/program/folder/" >&2
+    exit 1
+fi
+
+cd "$1" || exit 1
+
+# -v0ew prints errors and warnings only, so a build that works prints nothing.
+# -Mobjfpc -Sh are the mode and string type of the track's exercises, for a file with no mode of its own.
+# -Sa and -Cr turn on assertions and range checks, as the exercises' Makefile does.
+# -g -gl let a run-time error name the line of main.pas.
+# The compiler prints its errors and warnings to standard output, and they go to error output here.
+exec fpc -l- -v0ew -Mobjfpc -Sh -Sa -Cr -g -gl -oprogram main.pas >&2
