@@ -50,6 +50,12 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
+    # The caller reads until the program's end of the pipe closes, so it has
+    # every event the program sent. If it is still waiting after 2 seconds, it is stopped.
+    for _ in $(seq 20); do
+        kill -0 "${caller}" 2> /dev/null || break
+        sleep 0.1
+    done
     kill "${caller}" 2> /dev/null
     wait "${caller}" 2> /dev/null
 }
@@ -76,12 +82,12 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 8,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.structured_errors,program_started 0,move 8,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 8,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.structured_errors,program_started 0,move 8,"
 check "maze, done: exit code" "${program_exit_code}" 0
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
@@ -98,6 +104,35 @@ run_program 'ok'
 check "does-not-compile: exit code" "${program_exit_code}" 1
 grep -q "Run bin/build-program.sh first" "${work_dir}/output" || {
     echo "does-not-compile: the output doesn't say that the program wasn't built"
+    exit_code=1
+}
+
+echo "does-not-compile: the build sends the error as an event"
+program_dir="${work_dir}/does-not-compile-events"
+cp -r program-tests/does-not-compile "${program_dir}"
+INTEROP_CALLS="${work_dir}/build-events" bin/build-program.sh "${program_dir}" 2> /dev/null
+check "does-not-compile: build events" "$(tail -n +2 "${work_dir}/build-events")" "$(printf '@error_raised\tcompile\t7\t4001\tIncompatible types: got "Constant String" expected "LongInt"\tfile\tmain.pas\tstart_column\t12\traw\tmain.pas(7,12) Error: (4001) Incompatible types: got "Constant String" expected "LongInt"')"
+
+echo "syntax-error: the build sends the first syntax error only"
+program_dir="${work_dir}/syntax-error-events"
+cp -r program-tests/syntax-error "${program_dir}"
+INTEROP_CALLS="${work_dir}/build-events" bin/build-program.sh "${program_dir}" 2> /dev/null
+check "syntax-error: build events" "$(tail -n +2 "${work_dir}/build-events")" "$(printf '@error_raised\tsyntax\t10\t2003\tSyntax error, ";" expected but "identifier TURNLEFT" found\tfile\tmain.pas\tstart_column\t3\traw\tmain.pas(10,3) Fatal: (2003) Syntax error, ";" expected but "identifier TURNLEFT" found')"
+
+echo "runtime-error: an exception that nothing catches is sent with its stack"
+build_program program-tests/runtime-error
+check "runtime-error: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+# On AArch64, Free Pascal 3.2.2 leaves the frame of the function that called the raising one out of the stack.
+if [ "$(uname -m)" = aarch64 ]; then
+    grep -v "walk$" program-tests/runtime-error/expected_calls.txt > "${work_dir}/expected"
+else
+    cp program-tests/runtime-error/expected_calls.txt "${work_dir}/expected"
+fi
+diff "${work_dir}/received" "${work_dir}/expected" || exit_code=1
+check "runtime-error: exit code" "${program_exit_code}" 217
+grep -q "EStuck: Too many steps: 2" "${work_dir}/output" || {
+    echo "runtime-error: the crash report isn't in the error output"
     exit_code=1
 }
 
