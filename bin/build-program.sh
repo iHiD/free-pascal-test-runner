@@ -19,14 +19,21 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
 
+runner_dir=$(dirname "$(dirname "$(realpath "${BASH_SOURCE[0]}")")")
+
 cd "$1" || exit 1
+
+# The compiled units go in their own folder, so the runner's folder can stay read-only.
+mkdir -p .worlds-units || exit 1
 
 # -v0ew prints errors and warnings only, so a build that works prints nothing.
 # -Mobjfpc -Sh are the mode and string type of the track's exercises, for a file with no mode of its own.
 # -Sa and -Cr turn on assertions and range checks, as the exercises' Makefile does.
 # -g -gl let a run-time error name the line of main.pas.
+# -Fa loads program/worlds_stdout.pas as if main.pas named it first in its uses clause.
+# It sends each print to the calls pipe with the line of main.pas that printed it.
 # The compiler prints its errors and warnings to standard output, and they go to error output here.
-exec fpc -l- -v0ew -Mobjfpc -Sh -Sa -Cr -g -gl -oprogram main.pas >&2
+exec fpc -l- -v0ew -Mobjfpc -Sh -Sa -Cr -g -gl -Fu"${runner_dir}/program" -FU.worlds-units -Faworlds_stdout -oprogram main.pas >&2
