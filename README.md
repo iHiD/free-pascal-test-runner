@@ -69,7 +69,13 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
+
+The build loads `program/worlds_stdout.pas` with `-Fa`, as if `main.pas` named it first in its uses clause.
+The unit puts its own driver on `Output` and `StdOut`, so each `Write` or `WriteLn` statement sends `@stdout_written` on the calls pipe, with the line of `main.pas` that printed and the text, in place of writing to stdout.
+A print inside a function names the function's line, and a print from another unit names the line of `main.pas` that called into it.
+`program/worlds_pipe.pas` writes the events on the calls pipe, which `bin/run-program.sh` opens on file descriptor 9.
+The build puts the compiled units in `.worlds-units` in the program's folder.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

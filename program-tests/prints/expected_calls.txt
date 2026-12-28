@@ -1,0 +1,9 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.stdout_per_line
+program_started	0
+@stdout_written	14	Steps: 2
+@stdout_written	15	\n
+@stdout_written	9	greeting maze\n
+@stdout_written	16	Hello, maze\n
+move	17
+@stdout_written	18	a\ttab and a \\ backslash\n
+@stdout_written	19	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n
