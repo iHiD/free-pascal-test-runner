@@ -18,4 +18,9 @@ RUN mkdir -p precompiled && \
     cd precompiled && \
     fpc -l- -v0 -g -gl -Sa -Cr -Sehnw FPCUnitTestUtils.pas && \
     fpc -l- -v0 -g -gl -Sa -Cr -Sehnw FPCUnitTAPReporter.pas
+
+# bin/build-program.sh uses the rewriter to add line tracing to a copy of main.pas.
+RUN mkdir /tmp/worlds-rewrite && \
+    fpc -l- -v0 -FU/tmp/worlds-rewrite -obin/worlds-rewrite program/worlds_rewrite.pas && \
+    rm -r /tmp/worlds-rewrite
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]

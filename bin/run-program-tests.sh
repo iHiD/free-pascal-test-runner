@@ -50,6 +50,12 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
+    # The caller reads until the program's end of the pipe closes, so it has
+    # every event the program sent. If it is still waiting after 2 seconds, it is stopped.
+    for _ in $(seq 20); do
+        kill -0 "${caller}" 2> /dev/null || break
+        sleep 0.1
+    done
     kill "${caller}" 2> /dev/null
     wait "${caller}" 2> /dev/null
 }
@@ -76,13 +82,27 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 8,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,program_started 0,@line_started 8,move 8,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 8,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,program_started 0,@line_started 8,move 8,"
 check "maze, done: exit code" "${program_exit_code}" 0
+
+echo "lines: the traced build sends each line and each change"
+build_program program-tests/lines
+check "lines: build exit code" "${build_exit_code}" 0
+check "lines: build output" "$(cat "${work_dir}/build-stdout" "${work_dir}/build-output")" ""
+run_program 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: exit code" "${program_exit_code}" 0
+
+echo "no-tracing: a program in a mode without exceptions runs untraced"
+build_program program-tests/no-tracing
+check "no-tracing: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "no-tracing: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 8,"
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile
