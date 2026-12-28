@@ -69,7 +69,23 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+If the program doesn't compile, `bin/build-program.sh` sends one `@error_raised` for each error, from the compiler's `-vq` output, which gives each message its number.
+The kind is `syntax` for a message numbered 2000 to 2999, which come from the scanner, and `compile` for the rest.
+The type is the message's number, such as `4001`.
+The events stop after the first syntax error, because later errors are usually caused by it.
+`bin/compile-errors.awk` reads the output.
+
+The build loads `program/worlds_errors.pas` with `-Fa`, as if `main.pas` named it first in its uses clause.
+Free Pascal's `SysUtils` turns every run-time error into an exception, and the unit's `ExceptProc` handler receives any exception that nothing catches.
+It sends `@error_raised` with the kind `runtime`, the exception's class (such as `ERangeError`) and its message, then one `@error_frame_added` for each place in `main.pas` on the exception's stack.
+Then Free Pascal's own handler prints the crash report to error output, and the program stops with exit code 217.
+A failed `Assert` has no stack, so its line comes from its message.
+`program/worlds_pipe.pas` writes the events on the calls pipe, which `bin/run-program.sh` opens on file descriptor 9.
+The build puts the compiled units in `.worlds-units` in the program's folder.
+
+On AArch64, Free Pascal 3.2.2 gives a range check error or a division by zero no line, and leaves the caller of a function that raises out of the stack.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
