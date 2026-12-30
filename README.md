@@ -71,7 +71,11 @@ The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
 
-After the plain build, `bin/build-program.sh` builds a traced copy of `main.pas` in `.worlds-trace` in the program's folder, and keeps it as `program` if it builds.
+`bin/build-program.sh` first compiles the plain program without linking it, so the compiler's errors and warnings describe the student's own code.
+It then builds a traced copy of `main.pas` in `.worlds-trace` in the program's folder, and keeps it as `program` if it builds.
+If the copy doesn't build, the build links the plain program.
+Linking takes most of a build's time, so a program is linked once.
+The image compiles the units in `program/` into `program/units`, so a build compiles only the program's own units.
 `program/worlds_rewrite.pas` writes the copy, reading `main.pas` with fcl-passrc, Free Pascal's own parser.
 It adds text only, so every statement keeps its line, in error messages and in the debug information.
 The build loads `program/worlds_trace.pas`, the line tracer, with `-Fa`, as if the copy named it first in its uses clause.

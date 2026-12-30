@@ -31,14 +31,27 @@ cd "$1" || exit 1
 # The compiled units go in their own folder, so the runner's folder can stay read-only.
 mkdir -p .worlds-units || exit 1
 
-# The plain program is built first, so compile errors describe the student's own code.
 # -v0ew prints errors and warnings only, so a build that works prints nothing.
 # -Mobjfpc -Sh are the mode and string type of the track's exercises, for a file with no mode of its own.
 # -Sa and -Cr turn on assertions and range checks, as the exercises' Makefile does.
 # -g -gl let a run-time error name the line of main.pas.
-# The compiler prints its errors and warnings to standard output, and they go to error output here.
+# The image compiles the units in program/ into program/units, so a build
+# compiles only the program's own units. A checkout used outside the image
+# compiles them from program/ into .worlds-units.
 flags=(-l- -v0ew -Mobjfpc -Sh -Sa -Cr -g -gl)
-fpc "${flags[@]}" -FU.worlds-units -oprogram main.pas >&2 || exit $?
+units=(-Fu"${runner_dir}/program")
+[ -d "${runner_dir}/program/units" ] && units=(-Fu"${runner_dir}/program/units" "${units[@]}")
+
+# The plain program is compiled first, without linking it, so the compiler's
+# errors and warnings describe the student's own code. The traced copy can
+# hide a warning, such as a local variable that is never set, because the
+# tracer reads every variable. Linking takes most of a build's time, so the
+# plain program is only linked if the traced copy doesn't build.
+# The compiler prints its errors and warnings to standard output, and they go to error output here.
+fpc "${flags[@]}" "${units[@]}" -FU.worlds-units -Cn -o.worlds-units/program main.pas > .worlds-units/check-output
+exit_code=$?
+cat .worlds-units/check-output >&2
+[ "${exit_code}" -ne 0 ] && exit "${exit_code}"
 
 # The rewriter is built at image build. A checkout used outside the image
 # builds it the first time it is needed.
@@ -61,11 +74,18 @@ mkdir "${trace_dir}" || exit 1
 for variables in "" --no-variables; do
     # shellcheck disable=SC2086
     if "${rewrite}" ${variables} main.pas "${trace_dir}/main.pas" 2>> "${trace_dir}/errors" \
-        && (cd "${trace_dir}" && fpc "${flags[@]}" -Fu.. -Fu"${runner_dir}/program" -FU../.worlds-units \
+        && (cd "${trace_dir}" && fpc "${flags[@]}" -Fu.. "${units[@]}" -FU../.worlds-units \
             -Faworlds_trace -oprogram main.pas >> errors 2>&1); then
         mv "${trace_dir}/program" program
         touch "${trace_dir}/built"
         exit 0
     fi
 done
-exit 0
+
+# The check above has already printed the compiler's messages, so only those
+# that linking adds are printed here.
+fpc "${flags[@]}" "${units[@]}" -FU.worlds-units -oprogram main.pas > .worlds-units/link-output
+exit_code=$?
+[ "${exit_code}" -ne 0 ] && awk 'FILENAME == ARGV[1] { printed[$0] = 1; next } !printed[$0]' \
+    .worlds-units/check-output .worlds-units/link-output >&2
+exit "${exit_code}"
