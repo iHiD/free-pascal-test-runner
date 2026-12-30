@@ -1,2 +1,4 @@
 /tests/**/*/results.json
 /tests/*/build/
+/bin/worlds-rewrite
+/program/units/
