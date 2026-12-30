@@ -69,13 +69,51 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.stdout_per_line`, `programs.structured_errors` and `programs.executed_lines`, separated by tabs.
 
 The build loads `program/worlds_stdout.pas` with `-Fa`, as if `main.pas` named it first in its uses clause.
 The unit puts its own driver on `Output` and `StdOut`, so each `Write` or `WriteLn` statement sends `@stdout_written` on the calls pipe, with the line of `main.pas` that printed and the text, in place of writing to stdout.
 A print inside a function names the function's line, and a print from another unit names the line of `main.pas` that called into it.
+
+If the program doesn't compile, `bin/build-program.sh` sends one `@error_raised` for each error, from the compiler's `-vq` output, which gives each message its number.
+The kind is `syntax` for a message numbered 2000 to 2999, which come from the scanner, and `compile` for the rest.
+The type is the message's number, such as `4001`.
+The events stop after the first syntax error, because later errors are usually caused by it.
+`bin/compile-errors.awk` reads the output.
+
+The build loads `program/worlds_errors.pas` with `-Fa`, as if `main.pas` named it first in its uses clause.
+Free Pascal's `SysUtils` turns every run-time error into an exception, and the unit's `ExceptProc` handler receives any exception that nothing catches.
+It sends `@error_raised` with the kind `runtime`, the exception's class (such as `ERangeError`) and its message, then one `@error_frame_added` for each place in `main.pas` on the exception's stack.
+Then Free Pascal's own handler prints the crash report to error output, and the program stops with exit code 217.
+A failed `Assert` has no stack, so its line comes from its message.
 `program/worlds_pipe.pas` writes the events on the calls pipe, which `bin/run-program.sh` opens on file descriptor 9.
 The build puts the compiled units in `.worlds-units` in the program's folder.
+
+On AArch64, Free Pascal 3.2.2 gives a range check error or a division by zero no line, and leaves the caller of a function that raises out of the stack.
+
+`bin/build-program.sh` first compiles the plain program without linking it, so the compiler's errors and warnings describe the student's own code.
+It then builds a traced copy of `main.pas` in `.worlds-trace` in the program's folder, and keeps it as `program` if it builds.
+If the copy doesn't build, the build links the plain program.
+Linking takes most of a build's time, so a program is linked once.
+The image compiles the units in `program/` into `program/units`, so a build compiles only the program's own units.
+`program/worlds_rewrite.pas` writes the copy, reading `main.pas` with fcl-passrc, Free Pascal's own parser.
+It adds text only, so every statement keeps its line, in error messages and in the debug information.
+The build loads `program/worlds_trace.pas`, the line tracer, with `-Fa`, as if the copy named it first in its uses clause.
+The image builds the rewriter as `bin/worlds-rewrite`, and a checkout used outside the image builds it the first time it is needed.
+
+- The program sends `@line_started` before each statement, and each time a `while` or `until` checks its condition.
+  A line with several statements, or a loop or an `if` with its body on one line, sends its line once until a variable changes or another routine runs.
+- Each routine watches its parameters, its local variables and `Result`, and every routine watches the global variables.
+  At each line, the tracer sends `@variable_changed` for each one whose value has changed, naming the line that changed it.
+  A statement that assigns to a variable, or `Exit` with a value, reports the variable even if its value is the same.
+  Parameters are reported on the routine's first line.
+- A value is shown as Pascal writes it: `'it''s'` for a string, `true`, an enumeration's name, `[1, 2]` for an array or a set, and `(Row: 0; Col: 3)` for a record.
+  A class or interface shows its type name, and a pointer its address. A value is cut at 200 characters.
+- After 10,000 lines the program sends `@lines_stopped` and carries on untraced.
+- If the copy doesn't build, the build tries a copy that sends lines without variables, then keeps the plain program, and `bin/run-program.sh` leaves `programs.executed_lines` out of `@launched`.
+  A program in a mode without exceptions, such as `{$mode TP}`, runs untraced, because the copy needs `try` and `finally`.
+
+Only `main.pas` is traced. Fields of objects and variables changed through a pointer are reported only through the variables that hold them.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

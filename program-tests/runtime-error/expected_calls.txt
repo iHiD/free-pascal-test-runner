@@ -1,0 +1,8 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors
+program_started	0
+move	18
+move	18
+@error_raised	runtime	13	EStuck	Too many steps: 2	file	main.pas
+@error_frame_added	13	main.pas	check
+@error_frame_added	19	main.pas	walk
+@error_frame_added	24	main.pas	main
